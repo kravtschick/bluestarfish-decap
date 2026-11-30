@@ -22,3 +22,5 @@ pnpm-debug.log*
 
 # Astro image cache (see cacheDir in astro.config.mjs)
 .astro-cache/
+*.patch
+web-scraper/
