@@ -184,6 +184,44 @@ const input =
     return !emailOk ? email : !messageOk ? message : null;
   }
 
+  // Bot filter. A blocked submission gets the normal success screen, so the
+  // bot sees no difference, but nothing is sent.
+  const MIN_FILL_MS = 4000;
+  const MAX_PER_SESSION = 3;
+
+  // One long token with mixed case and no spaces, e.g. "YPGNNlCwnmzkXVGGagZDi".
+  const looksRandom = (s: string) =>
+    s.length >= 12 && !/\s/.test(s) && /[a-z]/.test(s) && /[A-Z]/.test(s) && (s.match(/[a-z][A-Z]/g) ?? []).length >= 3;
+
+  // Gmail ignores dots, so bots spray "j.o.h.n.s.m.i.t.h@gmail.com" variants.
+  const dottedGmail = (email: string) => {
+    const [local, domain] = email.toLowerCase().split("@");
+    return /^(gmail|googlemail)\.com$/.test(domain ?? "") && (local.match(/\./g) ?? []).length >= 4;
+  };
+
+  function sentCount(): number {
+    try {
+      return Number(sessionStorage.getItem("enquiry-sent") ?? 0);
+    } catch {
+      return 0;
+    }
+  }
+  function bumpSent() {
+    try {
+      sessionStorage.setItem("enquiry-sent", String(sentCount() + 1));
+    } catch {}
+  }
+
+  function isSpam(form: HTMLFormElement, startedAt: number): boolean {
+    const val = (sel: string) => (form.querySelector<HTMLInputElement>(sel)?.value ?? "").trim();
+    if (val('input[name="contact_number"]')) return true;
+    if (!startedAt || Date.now() - startedAt < MIN_FILL_MS) return true;
+    if (sentCount() >= MAX_PER_SESSION) return true;
+    if (dottedGmail(val('input[name="email"]'))) return true;
+    if (looksRandom(val('textarea[name="message"]')) || looksRandom(val('input[name="name"]'))) return true;
+    return false;
+  }
+
   function init() {
     document.querySelectorAll<HTMLElement>("[data-trip-planner]").forEach((root) => {
       const form = root.querySelector("form");
@@ -193,9 +231,13 @@ const input =
       const errorBox = form.querySelector<HTMLElement>("[data-form-error]")!;
       const success = root.querySelector<HTMLElement>("[data-form-success]")!;
 
+      let startedAt = 0;
       form.addEventListener(
         "input",
-        () => (window as any).gtag?.("event", "form_start", { form: "enquiry", page_path: location.pathname }),
+        () => {
+          startedAt = Date.now();
+          (window as any).gtag?.("event", "form_start", { form: "enquiry", page_path: location.pathname });
+        },
         { once: true }
       );
 
@@ -211,7 +253,12 @@ const input =
         button.textContent = root.dataset.textSending ?? "";
         const name = (form.querySelector<HTMLInputElement>('input[name="name"]')?.value ?? "").trim();
         try {
-          await emailjs.sendForm(SERVICE_ID, TEMPLATE_ID, form, PUBLIC_KEY);
+          if (isSpam(form, startedAt)) {
+            (window as any).gtag?.("event", "form_blocked", { form: "enquiry", page_path: location.pathname });
+          } else {
+            await emailjs.sendForm(SERVICE_ID, TEMPLATE_ID, form, PUBLIC_KEY);
+            bumpSent();
+          }
           success.textContent = (root.dataset.textSuccess ?? "")
             .replace("{name}", name ? `, ${name}` : "")
             .replace("{day}", replyDay(root));
