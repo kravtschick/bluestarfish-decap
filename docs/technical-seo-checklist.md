@@ -1,77 +1,112 @@
-# Checklista technical SEO
+# Checklista technical SEO: uniwersalna, do każdego serwisu
 
-Spisana ze zmian, które Sławek (dim77) wdrożył 16.11.2026 na bluestarfishtravel.com: 15 commitów `c2cb84d`…`dc1a468` w `kravtschick/bluestarfish-decap`. Ich autorem jest „Claude”, a committerem dim77. Każdy punkt jest sformułowany ogólnie, tak żeby dało się go przyłożyć do każdego serwisu (Astro, Hugo, cokolwiek). W nawiasie podany jest commit, w którym zrobiono to na Blue Starfish.
+Do audytu i poprawek dowolnej strony, w dowolnej branży i na dowolnym silniku (Astro, Hugo, WordPress, Next, Shopify…). Spisana z wdrożenia, które dało Lighthouse mobile 97 / 100 / 100 / 100 i 0 wewnętrznych przekierowań.
 
-Przy każdym audycie: **[ ]** = do sprawdzenia, **Sprawdź** = jak to zweryfikować.
+Jak używać: przejdź punkty po kolei. **Sprawdź** mówi, jak to zweryfikować, a **Branża** mówi, co zmienić pod konkretny typ biznesu.
 
 ---
 
+## 0. Zanim cokolwiek zmienisz
+
+- [ ] **Porównaj repo / CMS z wersją live.** Edycje w CMS albo ręczne poprawki na serwerze potrafią się rozjechać z kodem i jeden deploy je nadpisze.
+- [ ] **Zrób crawl bazowy** (Screaming Frog / własny crawler) i zapisz wynik: statusy, przekierowania, title, H1, canonicale, hreflang. Po zmianach crawl jeszcze raz i porównaj.
+- [ ] **Lighthouse mobile na 3–5 typowych szablonach** (home, kategoria / usługa, szczegół, kontakt) jako punkt odniesienia.
+
 ## 1. Ścieżki crawla i przekierowania
 
-- [ ] **Jeden format URL-i (trailing slash) i linki wewnętrzne kierujące prosto na docelowy URL.** Żaden link wewnętrzny nie może kończyć się przekierowaniem 301. (`e8d6bb0`: `trailingSlash: "always"`, żeby dev odrzucał link bez slasha)
-  Sprawdź: crawl (Screaming Frog / własny scraper) → 0 wewnętrznych 3xx.
-- [ ] **Strona główna przekierowuje na wersję językową w jednym skoku**, a cel ma już slash. Nie może być łańcucha `/` → `/en` → `/en/`. (`e8d6bb0`, `public/_redirects`)
-  Sprawdź: `curl -sIL https://domena/ | grep -i -E '^(HTTP|location)'`, ma być dokładnie jeden 301.
-- [ ] **Usunięte martwe linki w nawigacji, stopce i menu mobilnym** (np. do bloga, którego nie ma). (`e8d6bb0`)
-- [ ] **Każdy cel w menu istnieje.** Edycje w CMS potrafią podmienić stronę albo skierować nawigację na nieistniejący slug. Porównaj repo z wersją live, zanim cokolwiek wdrożysz. (`c2cb84d`: EN „Types of Trips” wskazywał na `/en/meeting-room` bez strony)
-- [ ] **404 w języku strony i z prawdziwym statusem 404**, z `noindex`. (`e8d6bb0`: `/pl/*` → `/pl/404/`, reszta → `/en/404/`)
-  Sprawdź: `curl -sI https://domena/pl/nie-ma/` → `404`, a nie `200` czy `301`.
-- [ ] **`robots.txt` z linią `Sitemap:`, a sitemapa bez stron 404**, z `lastmod`. (`e8d6bb0`, `astro.config.mjs`)
+- [ ] **Jeden format URL-i (ze slashem na końcu albo bez) i wszystkie linki wewnętrzne kierujące prosto na docelowy URL.**
+  Sprawdź: crawl, 0 wewnętrznych 3xx.
+- [ ] **Każde przekierowanie w jednym skoku**, bez łańcuchów typu `/` → `/en` → `/en/` czy `http` → `https` → `www` → slash.
+  Sprawdź: `curl -sIL https://domena/ | grep -iE '^(HTTP|location)'`.
+- [ ] **Bez martwych linków w nawigacji, stopce i menu mobilnym** (sekcje, które nie istnieją, np. pusty blog).
+- [ ] **Każdy cel w menu zwraca 200.**
+- [ ] **Strona 404 z prawdziwym statusem 404** (nie 200, nie 301 na home), z `noindex`. Przy wielu językach osobna 404 dla każdego.
+  Sprawdź: `curl -sI https://domena/nie-ma-takiej/` → `404`.
+- [ ] **`robots.txt` niczego ważnego nie blokuje i ma linię `Sitemap:`.**
+- [ ] **Sitemapa zawiera tylko indeksowalne URL-e ze statusem 200** (bez 404, przekierowań i `noindex`) i ma `lastmod`.
 
-## 2. Sygnały indeksacji i języka
+## 2. Sygnały indeksacji
 
-- [ ] **Canonical na każdej stronie: absolutny i wskazujący na samą siebie.** Brak canonicala na stronach `noindex`. (`e8d6bb0`, `Layout.astro`)
-- [ ] **hreflang dla każdej pary stron w różnych językach plus `x-default`.** Parowane są prawdziwe odpowiedniki (np. kraj ↔ kraj), a nie „wszystko na home”. Strona bez odpowiednika nie dostaje hreflang. (`e8d6bb0`, `src/i18n/alternates.ts`)
-  Sprawdź: hreflang zwrotny, czyli PL wskazuje EN i EN wskazuje PL. Każdy URL z hreflang zwraca 200 i ma canonical na siebie.
-- [ ] **Przełącznik języka prowadzi do tej samej strony** w drugim języku, nie na stronę główną. (`e8d6bb0`)
-- [ ] **`<html lang>` zgodny z językiem strony**, `og:locale` też. (`e8d6bb0`)
-- [ ] **Menu i przełącznik języka są w HTML-u z serwera**, a nie renderowane dopiero przez JS (React itp.). (`e8d6bb0`, `5d9ca2f`)
-  Sprawdź: `curl -s URL | grep '<nav'`, linki muszą być w surowym HTML-u.
-- [ ] **Staging nieindeksowalny:** `noindex, nofollow`, `robots.txt` z `Disallow: /`, bez `/admin`, bez GA/GTM i najlepiej za hasłem. Produkcja bez zmian. (`d89821e`)
+- [ ] **Canonical na każdej stronie: absolutny i wskazujący na samą siebie** (chyba że celowo na inną). Brak canonicala na stronach `noindex`.
+- [ ] **Kluczowa treść i nawigacja w HTML-u z serwera**, nie doklejane dopiero przez JS.
+  Sprawdź: `curl -s URL | grep -c '<a '` oraz czy menu i H1 są w surowym HTML-u.
+- [ ] **Staging i środowiska testowe nieindeksowalne:** `noindex, nofollow`, `robots.txt` z `Disallow: /`, za hasłem, bez analityki i bez panelu admina. Produkcja bez tych flag.
+  Sprawdź po deployu na produkcję: brak `noindex` w `<head>`.
+
+### Wielojęzyczność (jeśli dotyczy)
+
+- [ ] **`<html lang>` i `og:locale` zgodne z językiem strony.**
+- [ ] **hreflang dla każdej pary prawdziwych odpowiedników plus `x-default`.** Strona bez odpowiednika nie dostaje hreflang. Nigdy nie wskazuj wszystkiego na stronę główną.
+  Sprawdź: hreflang zwrotny (A → B i B → A), każdy URL z hreflang zwraca 200 i ma canonical na siebie.
+- [ ] **Przełącznik języka prowadzi do tej samej strony w drugim języku**, nie na stronę główną.
+- [ ] **Strona główna przekierowuje na domyślny język jednym 301.**
 
 ## 3. Metadane i nagłówki
 
-- [ ] **Unikalny `<title>` ≤ 60 znaków.** Pełna nazwa marki tylko wtedy, gdy się mieści, inaczej skrót. (`e8d6bb0`, `Layout.astro`)
-- [ ] **Unikalny meta description na każdej stronie.** (`e8d6bb0`)
-- [ ] **Jeden prawdziwy H1 na stronę, zmapowany na frazę z researchu** (Ahrefs). Poprawna kolejność nagłówków. (`e8d6bb0`, `dbe2721`)
+- [ ] **Unikalny `<title>` ≤ 60 znaków.** Pełna nazwa marki tylko wtedy, gdy się mieści, inaczej skrót albo bez niej.
+- [ ] **Unikalny meta description na każdej stronie** (szablony list i szczegółów też).
+- [ ] **Dokładnie jeden H1, zmapowany na frazę z researchu** (Ahrefs / Senuto / GSC). Logiczna kolejność H2–H3.
   Sprawdź: crawl → brakujące lub zduplikowane H1, duplikaty title/description.
-- [ ] **Open Graph i Twitter card:** `og:title`, `og:description`, `og:url` = canonical, absolutny `og:image`, `twitter:card=summary_large_image`. (`e8d6bb0`)
+- [ ] **Open Graph i Twitter card:** `og:title`, `og:description`, `og:url` = canonical, absolutny `og:image` (1200×630), `twitter:card=summary_large_image`.
 
 ## 4. Dane strukturalne (JSON-LD)
 
-- [ ] **Organizacja / LocalBusiness** (tu `TravelAgency`) z rejestrową nazwą firmy, adresem, `taxID`, `foundingDate`, `founder`, `description`, `knowsAbout`, `sameAs` (social, profil Google) i `hasMap` (link do Google Business Profile). (`7dea902`, `5d9ca2f`, `dbe2721`)
-- [ ] **`BreadcrumbList` na każdej podstronie poza główną.** (`e8d6bb0`)
-- [ ] **`AggregateRating` / `Review` tylko na stronie z opiniami**, liczone z prawdziwego źródła (eksport Google), a nie wpisane na sztywno. Na pozostałych stronach ich nie ma. (`f0984b6`)
-  Sprawdź: Rich Results Test, 0 błędów; liczba opinii zgadza się ze źródłem.
+- [ ] **Encja firmy na każdej stronie:** rejestrowa nazwa, adres, telefon, NIP / Tax ID, `foundingDate`, `founder`, `description`, `knowsAbout`, `sameAs` (social, profil Google), `hasMap` (link do Google Business Profile).
+- [ ] **`BreadcrumbList` na każdej podstronie poza główną.**
+- [ ] **Oceny (`AggregateRating` / `Review`) tylko tam, gdzie opinie są widoczne na stronie**, liczone z prawdziwego źródła, nie wpisane na sztywno.
+  Sprawdź: Rich Results Test i Schema Validator, 0 błędów.
+
+**Branża: dobierz typ i dodatki.**
+
+| Branża | Typ encji | Dodatkowo |
+|---|---|---|
+| Biuro podróży | `TravelAgency` | `TouristTrip` przy ofertach |
+| Usługi lokalne (hydraulik, warsztat, salon) | `LocalBusiness` → podtyp (`Plumber`, `AutoRepair`, `BeautySalon`…) | `openingHoursSpecification`, `areaServed` |
+| Kilka oddziałów | encja główna `Organization` + osobna `LocalBusiness` na stronie każdego oddziału | osobny GBP i NAP na oddział |
+| Inżynieria / B2B / consulting | `ProfessionalService` lub `Organization` | `Service` na stronach usług, `areaServed` |
+| E-commerce | `Organization` + `OnlineStore` | `Product` + `Offer` (cena, dostępność), `MerchantReturnPolicy`, `ShippingDetails` |
+| Gastronomia / hotel | `Restaurant` / `Hotel` | `menu`, `servesCuisine` / `amenityFeature`, `priceRange` |
+| Zdrowie / prawo / finanse (YMYL) | `MedicalClinic` / `LegalService` / `FinancialService` | `Person` dla specjalistów z kwalifikacjami |
+| Blog / poradniki | | `Article` / `BlogPosting` z `author` (Person), `datePublished`, `dateModified` |
+| FAQ | | `FAQPage` tylko gdy pytania są widoczne na stronie |
 
 ## 5. Wydajność / Core Web Vitals
 
-- [ ] **GTM/GA ładowane dopiero po pierwszej interakcji albo po ~3,5 s**, zdarzenia sprzed tego momentu są kolejkowane. (`5d9ca2f`, `80452f0`)
-- [ ] **Widget logowania do CMS (Netlify Identity / Decap) ładowany tylko przy linku z zaproszeniem lub resetem hasła**, a nie na każdej stronie. (`5d9ca2f`)
-- [ ] **Bez zbędnego frameworka JS:** header, menu i formularz jako zwykły HTML z małymi skryptami. Tu usunięto Reacta, strony ważą 4–16 KB JS. (`5d9ca2f`)
-- [ ] **Mały CSS wstawiony inline.** (`5d9ca2f`)
-- [ ] **Preload 1–2 głównych plików fontów, nieużywane grubości usunięte.** (`5d9ca2f`)
-- [ ] **Hero (element LCP): `loading="eager"`, `fetchpriority="high"`, responsywne `widths`/`sizes` i osobny kadr na telefon.** WebP; AVIF tylko wtedy, gdy realnie wychodzi mniejszy (tu nie wychodził). (`e8d6bb0`, `5d9ca2f`, `85e9e0d`)
-- [ ] **Brak poziomego przewijania na telefonie.** Tu pola formularza poszerzały stronę o 8 px, co psuło view transitions. (`5d9ca2f`)
-- [ ] **`<meta charset>` jako pierwszy element w `<head>`.** (`5d9ca2f`)
-- [ ] **Cache przetworzonych obrazów poza `node_modules`**, żeby przebudowy (CI/staging) trwały sekundy, a nie minuty. (`5d9ca2f`)
-- [ ] **Cel w Lighthouse mobile: Performance ≥ 95, a SEO, A11y i Best Practices = 100.** Na Blue Starfish wyszło 97/100/100/100, LCP 2,6 s. (`85e9e0d`)
+- [ ] **GTM / GA / piksele ładowane po pierwszej interakcji albo po ~3,5 s**, zdarzenia sprzed tego momentu są kolejkowane.
+- [ ] **Skrypty paneli i CMS (widget logowania, edytor) tylko tam, gdzie są potrzebne**, nie na każdej stronie publicznej.
+- [ ] **Bez zbędnego frameworka JS dla statycznych elementów:** menu, header i formularz jako HTML z małymi skryptami.
+- [ ] **Mały CSS (< ~15 KB) wstawiony inline**, reszta bez blokowania renderu.
+- [ ] **Preload 1–2 głównych plików fontów, nieużywane grubości i podzbiory usunięte.**
+- [ ] **Element LCP (zwykle hero): `loading="eager"`, `fetchpriority="high"`, responsywne `srcset`/`sizes`**, osobny kadr na telefon. Lazy-load tylko poniżej pierwszego ekranu.
+- [ ] **Format obrazów: WebP, AVIF tylko jeśli realnie wychodzi mniejszy** (sprawdź na własnych zdjęciach).
+- [ ] **Brak poziomego przewijania na telefonie.** Wąskie pola formularzy i tabele potrafią poszerzyć stronę o kilka px.
+- [ ] **`<meta charset>` jako pierwszy element `<head>`.**
+- [ ] **Cache przetwarzania obrazów poza katalogiem zależności**, żeby buildy w CI / na stagingu nie trwały minutami.
+- [ ] **Cel w Lighthouse mobile: Performance ≥ 95; SEO, Accessibility i Best Practices = 100.** Potwierdź w CrUX / GSC po 28 dniach.
 
 ## 6. Analityka konwersji
 
-- [ ] **`generate_lead` na kliknięcia WhatsApp, e-mail i telefon oraz na wysłany formularz**, z parametrem `method`. (`e8d6bb0`, `24cff33`)
-- [ ] **`form_start` przy pierwszym polu formularza.** (`24cff33`)
-- [ ] **`page_view` wysyłany przy nawigacji bez przeładowania** (view transitions / SPA), bo wbudowany page view w GTM łapie tylko pierwsze wejście. (`80452f0`)
+- [ ] **Zdarzenie leada (`generate_lead`) na każdym kanale kontaktu:** telefon, e-mail, WhatsApp / komunikator, wysłany formularz. Parametr `method` mówi, który kanał.
+- [ ] **`form_start` przy pierwszym polu formularza**, żeby było widać porzucenia.
+- [ ] **`page_view` wysyłany ręcznie przy nawigacji bez przeładowania** (SPA / view transitions), bo wbudowany page view w GTM łapie tylko pierwsze wejście.
+- [ ] **E-commerce:** `view_item`, `add_to_cart`, `begin_checkout`, `purchase` z wartością.
 
 ## 7. Zaufanie (E-E-A-T) i lokalność
 
-- [ ] **Strona „O nas” z założycielami, ich bio i profilami, z danymi rejestrowymi firmy** (nazwa, NIP/Tax ID, rok założenia), **mapą biura i linkiem do profilu Google.** (`7dea902`, `85e9e0d`)
-- [ ] **Strona opinii z prawdziwymi recenzjami Google** i linkami „przeczytaj” / „napisz opinię”. (`f0984b6`)
-- [ ] **Polityka prywatności w każdym języku, podlinkowana z formularza i stopki.** (`24cff33`)
-- [ ] **W tekstach sprzedażowych tylko twierdzenia, które da się udowodnić.** Np. „licencjonowany” wyleciało, dopóki numer licencji nie jest potwierdzony. (`85e9e0d`)
+- [ ] **„O nas” z ludźmi (imię, rola, zdjęcie, profile) i danymi rejestrowymi firmy** (nazwa, NIP, rok założenia, adres).
+- [ ] **Mapa biura i link do Google Business Profile.** NAP (nazwa, adres, telefon) identyczny na stronie, w GBP i w schema.
+- [ ] **Prawdziwe opinie** (Google / branżowe portale) z linkami „zobacz” i „napisz opinię”.
+- [ ] **Polityka prywatności w każdym języku, podlinkowana z formularzy i stopki.** Zgody cookies, jeśli jest analityka.
+- [ ] **W tekstach sprzedażowych tylko twierdzenia, które da się udowodnić** (licencje, certyfikaty, liczby). Bez dowodu wylatują.
 
-## 8. Proces wdrożenia
+## 8. Formularze
 
-- [ ] **Staging za hasłem, budowany z osobnej gałęzi, z tymi samymi regułami przekierowań i 404 co produkcja.** (`d89821e`)
-- [ ] **Smoke test po każdym deployu**: status 301 dla `/` i `/en`, 200 dla kluczowych stron, 404 dla nieistniejącej, 200 dla `robots.txt`. (`d89821e`, `deploy.sh`)
-- [ ] **Przed wdrożeniem porównać repo z wersją live**, żeby nie nadpisać czegoś, co było zmienione tylko w CMS. (`c2cb84d`)
+- [ ] **Antyspam bez CAPTCHY dla ludzi:** pole-pułapka (honeypot), które kod faktycznie sprawdza, minimalny czas wypełnienia (~4 s), limit na sesję i filtr losowych ciągów. Bot dostaje ekran sukcesu, ale nic nie wysyłamy.
+- [ ] **Jeśli formularz wysyła przez zewnętrzne API z publicznym kluczem** (EmailJS itp.): CAPTCHA po stronie usługi i lista dozwolonych domen.
+- [ ] **Fallback bez JS:** formularz wysyła się przez POST, a nie przez parametry w URL.
+
+## 9. Proces wdrożenia
+
+- [ ] **Staging za hasłem, z osobnej gałęzi, z tymi samymi regułami przekierowań i 404 co produkcja.**
+- [ ] **Smoke test po każdym deployu:** 301 dla `/`, 200 dla kluczowych stron, 404 dla nieistniejącej, 200 dla `robots.txt` i sitemapy, brak `noindex` na produkcji.
+- [ ] **Po wdrożeniu:** ponowny crawl (porównaj z bazowym), sitemapa wysłana w GSC, inspekcja 3–5 kluczowych URL-i w GSC.
